@@ -1332,6 +1332,52 @@ set name=variant.arch value=PPC value=ARM\
                 self.assertEqualDiff(expected, actual)
                 shutil.rmtree(repodir)
 
+        def test_9_depend(self):
+                """Verify that dependencies on the same package that only
+                differ in type or predicate are not reported as duplicate
+                actions and are preserved in the merged package."""
+
+                deps = """
+            add depend type=conditional fmri=runtime@1.0 predicate=pred-a@1.0
+            add depend type=conditional fmri=runtime@1.0 predicate=pred-b@1.0
+            add depend type=require fmri=app@1.0
+            add depend type=incorporate fmri=app@1.0
+                """
+                nondebug = "open depend@1.0,5.11-0" + deps + \
+                    "add dir path=opt/nondebug owner=root group=bin " \
+                    "mode=755\nclose\n"
+                debug = "open depend@1.0,5.11-0" + deps + \
+                    "add dir path=opt/debug owner=root group=bin " \
+                    "mode=755\nclose\n"
+
+                nondebug_repo = os.path.join(self.test_root, "9nondebug")
+                debug_repo = os.path.join(self.test_root, "9debug")
+                repodir = os.path.join(self.test_root, "9depend_repo")
+                for r in (nondebug_repo, debug_repo, repodir):
+                        self.create_repo(r, properties={
+                            "publisher": {"prefix": "os.org"}})
+                self.pkgsend_bulk(nondebug_repo, nondebug)
+                published = self.pkgsend_bulk(debug_repo, debug)
+
+                self.pkgmerge(" ".join([
+                    "-s debug.illumos=false,{0}".format(nondebug_repo),
+                    "-s debug.illumos=true,{0}".format(debug_repo),
+                    "-d {0} depend".format(repodir)
+                ]))
+
+                expected = """\
+depend fmri=app@1.0 type=incorporate
+depend fmri=app@1.0 type=require
+depend fmri=runtime@1.0 predicate=pred-a@1.0 type=conditional
+depend fmri=runtime@1.0 predicate=pred-b@1.0 type=conditional
+dir group=bin mode=755 owner=root path=opt/debug variant.debug.illumos=true
+dir group=bin mode=755 owner=root path=opt/nondebug variant.debug.illumos=false
+set name=pkg.fmri value={0}
+set name=variant.debug.illumos value=false value=true\
+""".format(published[0])
+                self.assertEqualDiff(expected, self.get_manifest(repodir))
+                shutil.rmtree(repodir)
+
 
         def get_manifest(self, repodir, pubs=["os.org"]):
                 repository = self.get_repo(repodir)
