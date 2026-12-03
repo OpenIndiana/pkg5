@@ -302,6 +302,17 @@ class Manifest(object):
                                 # on the action.
                                 try:
                                         key = set(a.attrlist(a.key_attr))
+                                        # Dependencies on the same fmri are
+                                        # distinct if their type differs, or
+                                        # for conditional dependencies, if
+                                        # their predicate differs.
+                                        if a.name == "depend":
+                                                key.add("type={0}".format(
+                                                    a.attrs.get("type")))
+                                                pred = a.attrs.get("predicate")
+                                                if pred is not None:
+                                                        key.add("predicate="
+                                                            "{0}".format(pred))
                                         if (a.name == "link" or
                                            a.name == "hardlink") and \
                                            a.attrs.get("mediator"):

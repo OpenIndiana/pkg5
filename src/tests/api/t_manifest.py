@@ -371,6 +371,78 @@ dir mode=0755 owner=bin group=sys path=usr
                                 #print(" {0} {1}".format(kv, a))
                 self.assertEqual(acount, 3)
 
+        def test_comm_depend(self):
+                """Verify that Manifest.comm() treats depend actions as
+                distinct dependencies when their type or, for conditional
+                dependencies, their predicate differs, as pkgmerge needs
+                when merging manifests."""
+
+                def comm(contents):
+                        mfs = []
+                        for c in contents:
+                                m = manifest.Manifest()
+                                m.set_content(c)
+                                mfs.append(m)
+                        return [
+                            sorted(str(a) for a in l)
+                            for l in manifest.Manifest.comm(mfs)
+                        ]
+
+                deps = """\
+depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-a type=conditional
+depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-b type=conditional
+depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-b type=conditional
+depend fmri=pkg:/app@1.0 type=require
+depend fmri=pkg:/app@1.0 type=incorporate
+depend fmri=pkg:/alt-a fmri=pkg:/alt-b type=require-any
+depend fmri=pkg:/alt-a fmri=pkg:/alt-c type=require-any
+"""
+                expected = sorted([
+                    "depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-a "
+                    "type=conditional",
+                    "depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-b "
+                    "type=conditional",
+                    "depend fmri=pkg:/app@1.0 type=require",
+                    "depend fmri=pkg:/app@1.0 type=incorporate",
+                    "depend fmri=pkg:/alt-a fmri=pkg:/alt-b type=require-any",
+                    "depend fmri=pkg:/alt-a fmri=pkg:/alt-c type=require-any",
+                ])
+
+                # Identical dependencies are collapsed and dependencies that
+                # only differ in type or predicate are not duplicates.
+                sparc = "dir group=bin mode=0755 owner=root path=opt/sparc"
+                i386 = "dir group=bin mode=0755 owner=root path=opt/i386"
+                only_sparc, only_i386, common = comm([
+                    deps + sparc + "\n", deps + i386 + "\n"])
+                self.assertEqual(only_sparc, [sparc])
+                self.assertEqual(only_i386, [i386])
+                self.assertEqual(common, expected)
+
+                # A conditional dependency whose predicate differs between
+                # the manifests is not common to them.
+                only_a, only_b, common = comm([
+                    "depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-a "
+                    "type=conditional\n",
+                    "depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-b "
+                    "type=conditional\n"])
+                self.assertEqual(only_a, ["depend fmri=pkg:/runtime@1.0 "
+                    "predicate=pkg:/pred-a type=conditional"])
+                self.assertEqual(only_b, ["depend fmri=pkg:/runtime@1.0 "
+                    "predicate=pkg:/pred-b type=conditional"])
+                self.assertEqual(common, [])
+
+                # Dependencies of the same type, fmri and predicate that
+                # differ otherwise are still duplicates.
+                self.assertRaises(manifest.ManifestError, comm, ["""\
+depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-a type=conditional
+depend fmri=pkg:/runtime@1.0 predicate=pkg:/pred-a type=conditional \\
+    pkg.debug.depend.file=libfoo.so.1
+"""])
+                self.assertRaises(manifest.ManifestError, comm, ["""\
+depend fmri=pkg:/app@1.0 type=require
+depend fmri=pkg:/app@1.0 type=require pkg.debug.depend.file=libfoo.so.1
+"""])
+
         def test_errors(self):
                 """Test that a variety of bogus manifests raise
                 InvalidPackageErrors.
