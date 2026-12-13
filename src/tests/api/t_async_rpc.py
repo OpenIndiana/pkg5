@@ -149,6 +149,38 @@ class TestAsyncRPC(pkg5unittest.Pkg5TestCase):
         def __sleep(n):
                 time.sleep(n)
 
+        def test_piped_handler_setup(self):
+                """The piped request handlers can set up and finish a
+                request on a PipeSocket, which has no settimeout(), and
+                they arm no request deadline timer."""
+
+                class _Server(object):
+                        """Minimal server for the request handler."""
+
+                for handler_class in (
+                    pkg.pipeutils._PipedHTTPRequestHandler,
+                    pkg.pipeutils._PipedRequestHandler):
+                        self.assertEqual(handler_class.timeout, None)
+                        self.assertFalse(
+                            getattr(handler_class, "request_timeout", None))
+
+                        class _Handler(handler_class):
+                                """Request handler that handles nothing."""
+
+                                def handle(self):
+                                        assert getattr(self, "_deadline",
+                                            None) is None
+
+                        server_fd, client_fd = os.pipe()
+                        try:
+                                connection = pkg.pipeutils.PipeSocket(
+                                    server_fd, "test-server")
+                                # Runs setup(), handle() and finish().
+                                _Handler(connection, ("localhost", None),
+                                    _Server())
+                        finally:
+                                os.close(client_fd)
+
         def test_async_basics(self):
                 # test a simple async call with no parameters
                 ac = AsyncCall()
