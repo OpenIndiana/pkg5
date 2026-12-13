@@ -485,7 +485,16 @@ class _PipedTransport(rpc.Transport):
 
                 c = self.make_connection(host)
                 c.send(request_body)
-                return self.parse_response(c.makefile())
+                # Read the response in binary mode, as with HTTP
+                # encapsulation: since jsonrpclib-pelix 1.2.1,
+                # parse_response() joins the chunks it reads with
+                # b"".join().
+                response = PipeFile(os.dup(c.fileno()), c.debug_label,
+                    debug=c.debug, http_enc=True)
+                try:
+                        return self.parse_response(response)
+                finally:
+                        response.close()
 
 
 class _PipedServer(socketserver.BaseServer):

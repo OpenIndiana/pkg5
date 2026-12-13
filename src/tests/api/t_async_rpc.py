@@ -160,10 +160,6 @@ class TestAsyncRPC(pkg5unittest.Pkg5TestCase):
                 for handler_class in (
                     pkg.pipeutils._PipedHTTPRequestHandler,
                     pkg.pipeutils._PipedRequestHandler):
-                        self.assertEqual(handler_class.timeout, None)
-                        self.assertFalse(
-                            getattr(handler_class, "request_timeout", None))
-
                         class _Handler(handler_class):
                                 """Request handler that handles nothing."""
 
@@ -180,6 +176,10 @@ class TestAsyncRPC(pkg5unittest.Pkg5TestCase):
                                     _Server())
                         finally:
                                 os.close(client_fd)
+
+                        self.assertEqual(handler_class.timeout, None)
+                        self.assertFalse(
+                            getattr(handler_class, "request_timeout", None))
 
         def test_async_basics(self):
                 # test a simple async call with no parameters
