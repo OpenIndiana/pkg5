@@ -538,6 +538,14 @@ class _PipedServer(socketserver.BaseServer):
 class _PipedHTTPRequestHandler(SimpleRPCRequestHandler):
         """Piped RPC request handler that uses HTTP encapsulation."""
 
+        # A pipe is not a socket: it has no timeout to set, and the peer is
+        # our own parent process, not a remote client that could hold the
+        # server.  jsonrpclib-pelix 1.2.1 sets both of these to 30 seconds,
+        # so StreamRequestHandler.setup() calls settimeout() on our
+        # PipeSocket and the handler arms a request deadline timer.
+        timeout = None
+        request_timeout = None
+
         def setup(self):
                 """Prepare to handle a request."""
 
